@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Transfer Karyawan — dari Excel ke file bank</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#F7F5F0;
+    --panel:#EFEBE1;
+    --ink:#182338;
+    --ink-soft:#4B5568;
+    --ink-mute:#8A8F7E;
+    --line:#DAD5C6;
+    --teal:#0E6E5E;
+    --teal-bg:#E1EFE9;
+    --rust:#A8432D;
+    --rust-bg:#F5E4DE;
+    --amber:#8A5A12;
+    --amber-bg:#F3E7D2;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:var(--paper);
+    color:var(--ink);
+    font-family:'Inter',sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:980px;margin:0 auto;padding:40px 28px 100px;}
+  header.top{
+    display:flex;justify-content:space-between;align-items:flex-end;
+    border-bottom:2px solid var(--ink);
+    padding-bottom:18px;margin-bottom:36px;
+  }
+  header.top h1{
+    font-family:'Space Grotesk',sans-serif;
+    font-size:26px;font-weight:600;margin:0 0 6px;letter-spacing:-0.01em;
+  }
+  header.top p{margin:0;color:var(--ink-soft);font-size:14px;max-width:520px;line-height:1.5;}
+  .badge-mode{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:11px;color:var(--ink-soft);
+    border:1px solid var(--line);border-radius:4px;
+    padding:5px 10px;white-space:nowrap;
+  }
+
+  .step{
+    position:relative;
+    display:grid;
+    grid-template-columns:44px 1fr;
+    gap:0 20px;
+    margin-bottom:8px;
+  }
+  .step-num{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:12px;color:var(--paper);
+    background:var(--ink);
+    width:26px;height:26px;border-radius:50%;
+    display:flex;align-items:center;justify-content:center;
+    position:relative;z-index:1;
+  }
+  .step-num.done{background:var(--teal);}
+  .step-rail{
+    position:absolute;left:13px;top:26px;bottom:-8px;width:1px;
+    background:var(--line);
+  }
+  .step:last-child .step-rail{display:none;}
+  .step-body{padding-bottom:44px;}
+  .step-title{
+    font-family:'Space Grotesk',sans-serif;
+    font-size:17px;font-weight:600;margin:2px 0 4px;
+  }
+  .step-sub{font-size:13px;color:var(--ink-soft);margin:0 0 16px;line-height:1.5;}
+
+  .card{
+    background:#fff;
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:20px;
+  }
+
+  .drop{
+    border:1.5px dashed var(--line);
+    border-radius:10px;
+    padding:30px 20px;
+    text-align:center;
+    cursor:pointer;
+    transition:border-color .15s, background .15s;
+  }
+  .drop:hover, .drop.drag{border-color:var(--teal);background:var(--teal-bg);}
+  .drop .icon{font-size:22px;margin-bottom:8px;color:var(--ink-soft);}
+  .drop .main{font-size:14px;font-weight:500;margin-bottom:2px;}
+  .drop .hint{font-size:12.5px;color:var(--ink-soft);}
+  input[type=file]{display:none;}
+
+  .row-actions{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap;}
+  button{
+    font-family:'Inter',sans-serif;
+    font-size:13.5px;font-weight:500;
+    border-radius:7px;
+    padding:9px 16px;
+    cursor:pointer;
+    border:1px solid var(--line);
+    background:#fff;
+    color:var(--ink);
+    transition:background .12s, border-color .12s;
+  }
+  button:hover{background:var(--panel);}
+  button.primary{background:var(--ink);color:var(--paper);border-color:var(--ink);}
+  button.primary:hover{background:#0d1626;}
+  button.primary:disabled{background:var(--line);border-color:var(--line);color:var(--ink-mute);cursor:not-allowed;}
+  button.ghost{border-color:transparent;background:transparent;color:var(--ink-soft);}
+  button.ghost:hover{background:var(--panel);}
+  button.small{padding:5px 9px;font-size:12px;}
+
+  .summary-strip{display:flex;gap:10px;margin:16px 0;flex-wrap:wrap;}
+  .stat{
+    background:var(--panel);border-radius:8px;padding:10px 14px;flex:1;min-width:120px;
+  }
+  .stat .label{font-size:11.5px;color:var(--ink-soft);margin-bottom:3px;}
+  .stat .value{font-family:'IBM Plex Mono',monospace;font-size:17px;font-weight:500;}
+  .stat.error .value{color:var(--rust);}
+  .stat.ok .value{color:var(--teal);}
+
+  table{width:100%;border-collapse:collapse;font-size:13px;}
+  thead th{
+    text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.03em;
+    color:var(--ink-soft);font-weight:500;
+    border-bottom:1px solid var(--ink);padding:8px 10px;
+    position:sticky;top:0;background:#fff;
+  }
+  tbody td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top;}
+  tbody tr.row-error{background:var(--rust-bg);}
+  tbody tr.row-warn td{background:var(--amber-bg);}
+  td.num{font-family:'IBM Plex Mono',monospace;text-align:right;}
+  td.rek{font-family:'IBM Plex Mono',monospace;}
+  .table-scroll{max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:8px;}
+  .cell-issue{font-size:11px;color:var(--rust);margin-top:2px;}
+  .cell-issue.warn{color:var(--amber);}
+
+  .field-row{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px;}
+  .field{flex:1;min-width:160px;}
+  .field label{display:block;font-size:12px;color:var(--ink-soft);margin-bottom:5px;}
+  .field select, .field input[type=text]{
+    width:100%;font-family:'Inter',sans-serif;font-size:13.5px;
+    padding:8px 10px;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--ink);
+  }
+
+  .col-config{border:1px solid var(--line);border-radius:8px;overflow:hidden;}
+  .col-row{
+    display:flex;align-items:center;gap:10px;
+    padding:9px 12px;border-bottom:1px solid var(--line);
+    font-size:13px;background:#fff;
+  }
+  .col-row:last-child{border-bottom:none;}
+  .col-row .grip{color:var(--ink-mute);font-family:'IBM Plex Mono',monospace;font-size:11px;width:16px;}
+  .col-row .name{flex:1;}
+  .col-row .mono-tag{
+    font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--ink-soft);
+    background:var(--panel);padding:2px 6px;border-radius:4px;
+  }
+  .col-row.excluded{opacity:.45;}
+  .col-btns{display:flex;gap:4px;}
+
+  .note{
+    font-size:12.5px;color:var(--ink-soft);line-height:1.6;
+    background:var(--panel);border-left:3px solid var(--ink-mute);
+    border-radius:0 8px 8px 0;padding:12px 14px;margin-top:16px;
+  }
+  .note b{color:var(--ink);}
+  .note.warn{background:var(--amber-bg);border-left-color:var(--amber);}
+  .note.warn b{color:var(--amber);}
+
+  .total-bar{
+    display:flex;justify-content:space-between;align-items:baseline;
+    border-top:1.5px solid var(--ink);margin-top:14px;padding-top:12px;
+  }
+  .total-bar .lbl{font-size:13px;color:var(--ink-soft);}
+  .total-bar .amt{font-family:'IBM Plex Mono',monospace;font-size:20px;font-weight:500;}
+
+  .hidden{display:none !important;}
+  .empty-state{color:var(--ink-mute);font-size:13px;padding:24px;text-align:center;}
+  ::-webkit-scrollbar{width:8px;height:8px;}
+  ::-webkit-scrollbar-thumb{background:var(--line);border-radius:8px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <div>
+      <h1>Transfer karyawan — dari Excel ke file bank</h1>
+      <p>Upload data karyawan, sistem validasi otomatis, lalu unduh file siap upload ke internet banking bisnis Anda. Semua data diproses di browser Anda saja, tidak dikirim ke server manapun.</p>
+    </div>
+    <span class="badge-mode">v1 · lokal di browser</span>
+  </header>
+
+  <!-- STEP 1 -->
+  <div class="step">
+    <div><div class="step-num done">1</div><div class="step-rail"></div></div>
+    <div class="step-body">
+      <div class="step-title">Upload data karyawan</div>
+      <p class="step-sub">File Excel (.xlsx/.xls) atau CSV, minimal kolom: nama, nomor rekening, dan nominal. Belum punya file? Unduh template di bawah.</p>
+      <div class="card">
+        <div class="drop" id="dropZone">
+          <div class="icon"><i class="ti ti-file-spreadsheet"></i>&#8203;&#128194;</div>
+          <div class="main">Klik untuk pilih file, atau seret file ke sini</div>
+          <div class="hint">.xlsx, .xls, atau .csv</div>
+          <input type="file" id="fileInput" accept=".xlsx,.xls,.csv">
+        </div>
+        <div class="row-actions">
+          <button id="btnTemplate">Unduh template Excel</button>
+          <span id="fileNameLabel" style="align-self:center;font-size:12.5px;color:var(--ink-soft);"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- STEP 2 -->
+  <div class="step">
+    <div><div class="step-num" id="stepNum2">2</div><div class="step-rail"></div></div>
+    <div class="step-body">
+      <div class="step-title">Periksa dan validasi data</div>
+      <p class="step-sub">Baris bermasalah ditandai merah (wajib diperbaiki di file asal lalu upload ulang) atau kuning (perlu diperiksa, tapi tetap bisa diproses).</p>
+      <div class="card" id="previewCard">
+        <div class="empty-state">Belum ada data. Upload file di langkah 1.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- STEP 3 -->
+  <div class="step">
+    <div><div class="step-num" id="stepNum3">3</div><div class="step-rail"></div></div>
+    <div class="step-body">
+      <div class="step-title">Atur format keluaran</div>
+      <p class="step-sub">Sesuaikan urutan kolom dan pemisah dengan format yang diminta menu <b>Multi Auto-Transfer / Multi Payroll</b> di KlikBCA Bisnis Anda.</p>
+      <div class="card" id="configCard">
+        <div class="empty-state">Menunggu data yang valid dari langkah 2.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- STEP 4 -->
+  <div class="step">
+    <div><div class="step-num" id="stepNum4">4</div></div>
+    <div class="step-body">
+      <div class="step-title">Unduh file transfer</div>
+      <p class="step-sub">File berisi hanya baris yang lolos validasi. Unggah file ini secara manual ke KlikBCA Bisnis, lalu tetap lakukan otorisasi transaksi di sana sebagai langkah keamanan terakhir.</p>
+      <div class="card">
+        <div class="total-bar">
+          <span class="lbl" id="downloadCountLbl">0 baris siap diunduh</span>
+          <span class="amt" id="downloadTotalLbl">Rp 0</span>
+        </div>
+        <div class="row-actions">
+          <button class="primary" id="btnDownload" disabled>Unduh file transfer</button>
+          <a href="https://www.klikbca.com" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">
+            <button type="button">Buka KlikBCA Bisnis &#8599;</button>
+          </a>
+        </div>
+        <div class="note">
+          Tombol di atas hanya membuka <span class="mono-tag" style="font-size:11px;">www.klikbca.com</span> di tab baru, situs resmi BCA. Login (User ID, PIN, KeyBCA) tetap Anda lakukan sendiri secara manual — alat ini tidak pernah menyimpan atau mengisikan kredensial Anda, dan tidak seharusnya ada aplikasi pihak ketiga yang melakukan itu untuk Anda.
+        </div>
+        <div class="note warn">
+          <b>Penting sebelum upload ke bank:</b> format baris/checksum resmi <i>Multi Auto-Transfer</i> KlikBCA Bisnis mengikuti spesifikasi PDF panduan yang diberikan BCA saat pendaftaran fitur ini (berbeda-beda tergantung jenis layanan dan versi). Alat ini menghasilkan file mentah (CSV/teks dengan pemisah) yang sudah tervalidasi dan bisa Anda sesuaikan urutan kolomnya di langkah 3 — tapi file checksum, jika diwajibkan, tetap perlu dibuat lewat fitur resmi di KlikBCA Bisnis. Untuk keamanan, selalu periksa preview di KlikBCA Bisnis sebelum melakukan otorisasi transaksi.
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+(function(){
+  const state = {
+    rows: [],
+    validRows: [],
+    columns: [
+      {key:'nama', label:'Nama', included:true, tag:'text'},
+      {key:'rekening', label:'No rekening', included:true, tag:'text'},
+      {key:'bank', label:'Kode/nama bank', included:true, tag:'text'},
+      {key:'nominal', label:'Nominal', included:true, tag:'number'},
+      {key:'berita', label:'Berita transfer', included:true, tag:'text'}
+    ],
+    delimiter: ',',
+    includeHeader: true,
+    defaultBank: 'BCA',
+    defaultBerita: 'Transfer Gaji'
+  };
+
+  const dropZone = document.getElementById('dropZone');
+  const fileInput = document.getElementById('fileInput');
+  const fileNameLabel = document.getElementById('fileNameLabel');
+  const previewCard = document.getElementById('previewCard');
+  const configCard = document.getElementById('configCard');
+  const stepNum2 = document.getElementById('stepNum2');
+  const stepNum3 = document.getElementById('stepNum3');
+  const stepNum4 = document.getElementById('stepNum4');
+  const btnDownload = document.getElementById('btnDownload');
+  const downloadCountLbl = document.getElementById('downloadCountLbl');
+  const downloadTotalLbl = document.getElementById('downloadTotalLbl');
+
+  dropZone.addEventListener('click', () => fileInput.click());
+  ['dragover','dragenter'].forEach(evt => dropZone.addEventListener(evt, e=>{
+    e.preventDefault(); dropZone.classList.add('drag');
+  }));
+  ['dragleave','drop'].forEach(evt => dropZone.addEventListener(evt, e=>{
+    e.preventDefault(); dropZone.classList.remove('drag');
+  }));
+  dropZone.addEventListener('drop', e=>{
+    if(e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+  });
+  fileInput.addEventListener('change', e=>{
+    if(e.target.files.length) handleFile(e.target.files[0]);
+  });
+
+  document.getElementById('btnTemplate').addEventListener('click', downloadTemplate);
+  btnDownload.addEventListener('click', downloadTransferFile);
+
+  function downloadTemplate(){
+    const sample = [
+      {'Nama Karyawan':'Siti Aminah','No Rekening':'1234567890','Bank':'BCA','Nominal':5000000,'Berita':'Gaji Juni 2026'},
+      {'Nama Karyawan':'Budi Santoso','No Rekening':'0987654321','Bank':'Mandiri','Nominal':4750000,'Berita':'Gaji Juni 2026'}
+    ];
+    const ws = XLSX.utils.json_to_sheet(sample);
+    ws['!cols'] = [{wch:20},{wch:16},{wch:12},{wch:12},{wch:20}];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Data Karyawan');
+    XLSX.writeFile(wb, 'template-transfer-karyawan.xlsx');
+  }
+
+  function handleFile(file){
+    fileNameLabel.textContent = file.name;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try{
+        const data = new Uint8Array(e.target.result);
+        const wb = XLSX.read(data, {type:'array'});
+        const sheet = wb.Sheets[wb.SheetNames[0]];
+        const json = XLSX.utils.sheet_to_json(sheet, {defval:''});
+        parseRows(json);
+      }catch(err){
+        previewCard.innerHTML = '<div class="empty-state">Gagal membaca file. Pastikan formatnya .xlsx, .xls, atau .csv yang valid.</div>';
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
+  function findKey(rowObj, candidates){
+    const keys = Object.keys(rowObj);
+    for(const c of candidates){
+      const found = keys.find(k => k.toLowerCase().trim().includes(c));
+      if(found) return found;
+    }
+    return null;
+  }
+
+  function parseRows(json){
+    if(!json.length){
+      previewCard.innerHTML = '<div class="empty-state">File kosong atau tidak ada baris data.</div>';
+      return;
+    }
+    const first = json[0];
+    const kNama = findKey(first, ['nama']);
+    const kRek = findKey(first, ['rekening','no rek','account']);
+    const kBank = findKey(first, ['bank','kode bank']);
+    const kNominal = findKey(first, ['nominal','jumlah','gaji','amount']);
+    const kBerita = findKey(first, ['berita','keterangan','catatan','notes']);
+
+    state.rows = json.map((r, idx) => {
+      const nama = kNama ? String(r[kNama]).trim() : '';
+      const rekeningRaw = kRek ? String(r[kRek]).trim() : '';
+      const rekening = rekeningRaw.replace(/[^0-9]/g,'');
+      const bank = kBank && String(r[kBank]).trim() ? String(r[kBank]).trim() : state.defaultBank;
+      let nominal = kNominal ? r[kNominal] : '';
+      if(typeof nominal === 'string') nominal = Number(nominal.replace(/[^0-9.-]/g,''));
+      const berita = kBerita && String(r[kBerita]).trim() ? String(r[kBerita]).trim() : state.defaultBerita;
+
+      const issues = [];
+      let warn = [];
+      if(!nama) issues.push('Nama kosong');
+      if(!rekening) issues.push('No rekening kosong');
+      else if(rekeningRaw.replace(/[^0-9]/g,'').length !== rekeningRaw.replace(/\s/g,'').length) warn.push('No rekening mengandung karakter non-angka, sudah dibersihkan');
+      if(rekening && (rekening.length < 5 || rekening.length > 20)) issues.push('Panjang no rekening tidak wajar');
+      if(!nominal || isNaN(nominal) || nominal <= 0) issues.push('Nominal tidak valid');
+
+      return {idx, nama, rekening, bank, nominal: isNaN(nominal)?0:nominal, berita, issues, warn};
+    });
+
+    // duplicate rekening check
+    const seen = {};
+    state.rows.forEach(r => { if(r.rekening){ seen[r.rekening] = (seen[r.rekening]||0)+1; } });
+    state.rows.forEach(r => {
+      if(r.rekening && seen[r.rekening] > 1){
+        r.warn.push('No rekening ini muncul lebih dari satu kali di file');
+      }
+    });
+
+    if(!kNama || !kRek || !kNominal){
+      previewCard.innerHTML = '<div class="empty-state">Tidak semua kolom wajib (nama, no rekening, nominal) terdeteksi di file. Periksa nama kolom pada file Anda, atau gunakan template yang disediakan.</div>';
+      return;
+    }
+
+    renderPreview();
+    renderConfig();
+  }
+
+  function renderPreview(){
+    const errCount = state.rows.filter(r=>r.issues.length>0).length;
+    const warnCount = state.rows.filter(r=>r.issues.length===0 && r.warn.length>0).length;
+    const okCount = state.rows.length - errCount;
+
+    let html = '';
+    html += '<div class="summary-strip">';
+    html += '<div class="stat"><div class="label">Total baris</div><div class="value">'+state.rows.length+'</div></div>';
+    html += '<div class="stat ok"><div class="label">Siap ditransfer</div><div class="value">'+okCount+'</div></div>';
+    html += '<div class="stat error"><div class="label">Bermasalah</div><div class="value">'+errCount+'</div></div>';
+    html += '</div>';
+
+    html += '<div class="table-scroll"><table><thead><tr>';
+    html += '<th>Nama</th><th>No rekening</th><th>Bank</th><th style="text-align:right">Nominal</th><th>Berita</th>';
+    html += '</tr></thead><tbody>';
+    state.rows.forEach(r=>{
+      const rowClass = r.issues.length ? 'row-error' : (r.warn.length ? 'row-warn' : '');
+      html += '<tr class="'+rowClass+'">';
+      html += '<td>'+escapeHtml(r.nama||'—')+'</td>';
+      html += '<td class="rek">'+escapeHtml(r.rekening||'—')+'</td>';
+      html += '<td>'+escapeHtml(r.bank)+'</td>';
+      html += '<td class="num">'+formatRupiah(r.nominal)+'</td>';
+      html += '<td>'+escapeHtml(r.berita)+
+        (r.issues.length ? '<div class="cell-issue">'+r.issues.join(' · ')+'</div>' : '') +
+        (r.warn.length ? '<div class="cell-issue warn">'+r.warn.join(' · ')+'</div>' : '') +
+        '</td>';
+      html += '</tr>';
+    });
+    html += '</tbody></table></div>';
+
+    if(errCount>0){
+      html += '<div class="note">Baris berwarna merah tidak akan disertakan dalam file unduhan. Perbaiki file Excel asal lalu upload ulang jika ingin menyertakannya.</div>';
+    }
+
+    previewCard.innerHTML = html;
+    stepNum2.classList.add('done');
+  }
+
+  function renderConfig(){
+    let html = '<div class="field-row">';
+    html += fieldSelect('Pemisah kolom', 'delimiterSel', [
+      {v:',', l:'Koma (,) — CSV standar'},
+      {v:';', l:'Titik koma (;)'},
+      {v:'|', l:'Garis tegak (|)'},
+      {v:'\\t', l:'Tab'}
+    ]);
+    html += fieldSelect('Sertakan baris judul', 'headerSel', [
+      {v:'yes', l:'Ya, sertakan judul kolom'},
+      {v:'no', l:'Tidak, langsung data'}
+    ]);
+    html += '</div>';
+
+    html += '<div class="col-config" id="colConfigList"></div>';
+    html += '<div class="note">Geser urutan kolom dengan panah agar sesuai kolom yang diminta panduan Multi Auto-Transfer / Multi Payroll dari BCA Anda. Kolom yang dinonaktifkan tidak akan muncul di file.</div>';
+
+    configCard.innerHTML = html;
+    document.getElementById('delimiterSel').addEventListener('change', e=>{
+      state.delimiter = e.target.value === '\\t' ? '\t' : e.target.value;
+      updateFooter();
+    });
+    document.getElementById('headerSel').addEventListener('change', e=>{
+      state.includeHeader = e.target.value === 'yes';
+      updateFooter();
+    });
+
+    renderColumnList();
+    stepNum3.classList.add('done');
+    stepNum4.classList.add('done');
+    updateFooter();
+  }
+
+  function fieldSelect(label, id, options){
+    let h = '<div class="field"><label>'+label+'</label><select id="'+id+'">';
+    options.forEach(o => h += '<option value="'+o.v+'">'+o.l+'</option>');
+    h += '</select></div>';
+    return h;
+  }
+
+  function renderColumnList(){
+    const list = document.getElementById('colConfigList');
+    list.innerHTML = '';
+    state.columns.forEach((col, i) => {
+      const row = document.createElement('div');
+      row.className = 'col-row' + (col.included ? '' : ' excluded');
+      row.innerHTML =
+        '<span class="grip">::</span>' +
+        '<label style="display:flex;align-items:center;gap:8px;flex:1;margin:0;">' +
+          '<input type="checkbox" '+(col.included?'checked':'')+' data-idx="'+i+'" class="colToggle">' +
+          '<span class="name">'+col.label+'</span>' +
+        '</label>' +
+        '<span class="mono-tag">'+col.tag+'</span>' +
+        '<span class="col-btns">' +
+          '<button class="small colUp" data-idx="'+i+'">&#8593;</button>' +
+          '<button class="small colDown" data-idx="'+i+'">&#8595;</button>' +
+        '</span>';
+      list.appendChild(row);
+    });
+    list.querySelectorAll('.colToggle').forEach(cb=>{
+      cb.addEventListener('change', e=>{
+        state.columns[+e.target.dataset.idx].included = e.target.checked;
+        renderColumnList();
+        updateFooter();
+      });
+    });
+    list.querySelectorAll('.colUp').forEach(b=>{
+      b.addEventListener('click', ()=>{
+        const i = +b.dataset.idx;
+        if(i>0){ [state.columns[i-1], state.columns[i]] = [state.columns[i], state.columns[i-1]]; renderColumnList(); }
+      });
+    });
+    list.querySelectorAll('.colDown').forEach(b=>{
+      b.addEventListener('click', ()=>{
+        const i = +b.dataset.idx;
+        if(i<state.columns.length-1){ [state.columns[i+1], state.columns[i]] = [state.columns[i], state.columns[i+1]]; renderColumnList(); }
+      });
+    });
+  }
+
+  function getValidRows(){
+    return state.rows.filter(r => r.issues.length === 0);
+  }
+
+  function updateFooter(){
+    const valid = getValidRows();
+    const total = valid.reduce((s,r)=>s+r.nominal,0);
+    downloadCountLbl.textContent = valid.length + ' baris siap diunduh';
+    downloadTotalLbl.textContent = formatRupiah(total, true);
+    btnDownload.disabled = valid.length === 0;
+  }
+
+  function downloadTransferFile(){
+    const valid = getValidRows();
+    const activeCols = state.columns.filter(c=>c.included);
+    const delim = state.delimiter;
+    const lines = [];
+    if(state.includeHeader){
+      lines.push(activeCols.map(c=>c.label).join(delim));
+    }
+    valid.forEach(r=>{
+      const map = {nama:r.nama, rekening:r.rekening, bank:r.bank, nominal:r.nominal, berita:r.berita};
+      lines.push(activeCols.map(c=> String(map[c.key]).replace(new RegExp(delim==='\t'?'\t':'\\'+delim,'g'),' ') ).join(delim));
+    });
+    const content = lines.join('\r\n');
+    const blob = new Blob([content], {type:'text/plain;charset=utf-8'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const today = new Date().toISOString().slice(0,10);
+    a.href = url;
+    a.download = 'transfer-karyawan-'+today+'.txt';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  function formatRupiah(n, withPrefix){
+    const num = Number(n)||0;
+    const formatted = num.toLocaleString('id-ID');
+    return withPrefix ? 'Rp '+formatted : formatted;
+  }
+
+  function escapeHtml(s){
+    return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+})();
+</script>
+</body>
+</html>
